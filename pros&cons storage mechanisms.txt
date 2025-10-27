@@ -1,0 +1,53 @@
+Web Storage: localStorage
+
+Pros:
+
+Easiest API (getItem/setItem), human-readable JSON.
+Persists across refreshes; works fully offline.
+Zero setup (no backend, no build tools); perfect for a grading demo.
+
+Cons:
+
+~5–10 MB quota; synchronous (don’t spam writes).
+Origin-bound (can’t share across devices/browsers).
+No querying/transactions; not suited for large datasets.
+
+Why it fits my demo:
+My save state is a single JSON blob (settings + round snapshot). 
+The simplicity and offline persistence let me clearly show 
+Open → Do Something → Save → Close → Open → Load 
+without infrastructure. It’s also easy for the grader to inspect via DevTools
+
+
+IndexedDB
+
+Pros:
+Much larger storage; asynchronous; transactions and indexes.
+Good for complex objects (round history, audio clip caching, replay logs).
+Works offline; widely supported.
+
+Cons:
+Verbose API; more boilerplate (often need a wrapper library).
+Higher implementation time for this assignment’s scope.
+
+When I’d use it:
+If I expand to detailed per-round records, multi-table views, 
+or caching media assets, 
+I’d migrate the JSON blob into structured stores.
+
+
+Cookies
+
+Description: Small text data stored by the browser and sent with every web request.
+
+Pros:
+Work even if JavaScript is disabled.
+Can sync with a backend if I host the game online.
+
+Cons:
+Very limited size (around 4 KB).
+Not secure for storing user data.
+Adds overhead by sending data with every request.
+
+When it might fit:
+To remember tiny settings like a theme or username, not whole game states.
