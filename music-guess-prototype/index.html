@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Music Guess 🎵</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header><h1>🎶 Music Guess 🎶</h1></header>
+
+  <main id="gameContainer">
+    <!-- ===== Splash Screen (Checkpoint: Splash) ===== -->
+    <section id="splashScreen" class="screen">
+      <h2>✨ Splash Screen — Music Guess (Prototype) ✨</h2>
+      <p>Press <b>ENTER</b> or click below to continue.</p>
+      <button id="splashContinueBtn">Continue</button>
+    </section>
+
+    <!-- ===== Game Mechanics Guide (Checkpoint: Guide) ===== -->
+    <section id="guideScreen" class="screen hidden">
+      <h2>📘 Game Mechanics Guide</h2>
+      <ol class="guide-list">
+        <li>Choose a <b>genre</b> and enter a <b>name</b> in the Lobby.</li>
+        <li>Each round shows a <b>clue</b> (word/sentence). Type a song guess.</li>
+        <li>Scoring: <b>Correct = +50</b>, <b>Close = +20</b>, otherwise 0.</li>
+        <li>(Multiplayer rule) Players may grant small bonus points for creativity.</li>
+        <li>Highest score at the end wins!</li>
+      </ol>
+      <button id="gotoLobbyBtn">Go to Lobby</button>
+    </section>
+
+    <!-- ===== Lobby (pre-game) ===== -->
+    <section id="lobbyScreen" class="screen hidden">
+      <h2>Lobby</h2>
+      <label for="playerName">Name:</label>
+      <input id="playerName" type="text" placeholder="Enter name" />
+      <p>
+        Genre:
+        <select id="genreSelect">
+          <option>Pop</option>
+          <option>80s</option>
+          <option>Latin</option>
+        </select>
+      </p>
+      <div class="row">
+        <button id="startGameBtn">Start Game</button>
+        <button id="openGuideBtn">How to Play</button>
+      </div>
+    </section>
+
+    <!-- ===== Round (playable core) ===== -->
+    <section id="roundScreen" class="screen hidden">
+      <div class="row between">
+        <h2 id="clueDisplay">CLUE: ___</h2>
+        <button id="pauseBtn">Pause</button>
+      </div>
+      <input id="guessInput" type="text" placeholder="Your Guess" />
+      <button id="submitGuessBtn">Submit</button>
+      <p id="feedback"></p>
+      <div id="scoreboard"></div>
+    </section>
+
+    <!-- ===== Pause (counts as splash per rubric note) ===== -->
+    <section id="pauseScreen" class="screen hidden">
+      <h2>⏸️ Paused</h2>
+      <p>Press <b>ENTER</b> or click Resume to continue.</p>
+      <div class="row">
+        <button id="resumeBtn">Resume</button>
+        <button id="quitToLobbyBtn">Quit to Lobby</button>
+      </div>
+    </section>
+
+    <!-- ===== Results ===== -->
+    <section id="resultsScreen" class="screen hidden">
+      <h2>Results</h2>
+      <div id="resultsBoard"></div>
+      <button id="playAgainBtn">Play Again</button>
+    </section>
+  </main>
+
+  <!-- Save/Load controls (visible for demo) -->
+  <footer>
+    <button onclick="handleSaveClick()">💾 Save</button>
+    <button onclick="handleLoadClick()">📂 Load</button>
+    <button onclick="exportSaveFile()">⬇️ Export</button>
+    <input type="file" accept="application/json" onchange="importSaveFile(this.files[0])">
+  </footer>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden">Toast</div>
+
+  <script src="saveLoad.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
