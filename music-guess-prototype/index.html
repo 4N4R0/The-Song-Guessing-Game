@@ -10,58 +10,169 @@
   <header><h1>🎶 Music Guess 🎶</h1></header>
 
   <main id="gameContainer">
-    <!-- ===== Splash Screen (Checkpoint: Splash) ===== -->
+    <!-- Splash Screen (now asking about rooms)-->
     <section id="splashScreen" class="screen">
-      <h2>✨ Splash Screen — Music Guess (Prototype) ✨</h2>
-      <p>Press <b>ENTER</b> or click below to continue.</p>
-      <button id="splashContinueBtn">Continue</button>
+      <h2>Lobby</h2>
+      <p><strong>Which room are looking for?</strong></p>
+
+      <!-- Public / Private buttons side by side -->
+      <div class="row">
+        <button id="splashPublicBtn">Public</button>
+        <button id="splashPrivateBtn">Private</button>
+      </div>
+
+      <!-- "Create a room" button just below -->
+      <div style="margin-top: 10px;">
+        <button id="splashCreateRoomBtn">Create a room</button>
+      </div>
     </section>
 
-    <!-- ===== Game Mechanics Guide (Checkpoint: Guide) ===== -->
+
+    <!-- Game Mechanics Guide -->
     <section id="guideScreen" class="screen hidden">
       <h2>📘 Game Mechanics Guide</h2>
       <ol class="guide-list">
-        <li>Choose a <b>genre</b> and enter a <b>name</b> in the Lobby.</li>
+        <li>Choose a <b>room</b>, name, and <b>category</b> in the Lobby.</li>
         <li>Each round shows a <b>clue</b> (word/sentence). Type a song guess.</li>
         <li>Scoring: <b>Correct = +50</b>, <b>Close = +20</b>, otherwise 0.</li>
-        <li>(Multiplayer rule) Players may grant small bonus points for creativity.</li>
-        <li>Highest score at the end wins!</li>
+        <li>Rooms decide how many <b>rounds</b> you will play (3, 5, 10, or 15).</li>
+        <li>Highest score at the end of the room wins!</li>
       </ol>
       <button id="gotoLobbyBtn">Go to Lobby</button>
     </section>
 
-    <!-- ===== Lobby (pre-game) ===== -->
+    <!-- Lobby / Player + Room details -->
     <section id="lobbyScreen" class="screen hidden">
-      <h2>Lobby</h2>
-      <label for="playerName">Name:</label>
-      <input id="playerName" type="text" placeholder="Enter name" />
-      <p>
-        Genre:
-        <select id="genreSelect">
-          <option>Pop</option>
-          <option>80s</option>
-          <option>Latin</option>
-        </select>
-      </p>
-      <div class="row">
+      <!-- Player info always visible -->
+      <div class="lobby-block">
+        <h3>Player</h3>
+        <label for="playerName">Name:</label>
+        <input id="playerName" type="text" placeholder="Enter name" />
+
+        <!-- Avatar selection: the player chooses a character image -->
+        <div id="avatarChoices" class="avatar-grid">
+          <!-- Buttons will be filled by game.js using AVATARS list -->
+        </div>
+      </div>
+
+
+      <!--  Create / Private mode: Room Settings  -->
+      <div class="lobby-block" id="roomSettingsBlock">
+        <h3>Room Settings</h3>
+
+        <label for="roomNameInput">Room name:</label>
+        <input id="roomNameInput" type="text" placeholder="e.g. Room Pop Party" />
+
+        <p id="privacyRow">
+          Privacy:
+          <select id="roomPrivacySelect">
+            <option value="public">Public</option>
+            <option value="private">Private</option>
+          </select>
+        </p>
+
+        <p id="passwordRow">
+          Password:
+          <input id="roomPasswordInput" type="password" placeholder="Enter password" />
+        </p>
+
+        <p id="maxPlayersRow">
+          Max players:
+          <select id="roomMaxPlayersSelect">
+            <option>2</option>
+            <option>3</option>
+            <option>4</option>
+            <option>5</option>
+            <option>6</option>
+            <option>8</option>
+          </select>
+        </p>
+
+        <p id="categoryRow">
+          Category:
+          <select id="roomCategorySelect">
+            <option value="Pop">Pop</option>
+            <option value="80s">80s</option>
+            <option value="Latin">Latin</option>
+          </select>
+        </p>
+
+        <p id="roundsRow">
+          Rounds:
+          <select id="roomRoundsSelect">
+            <option value="3">3</option>
+            <option value="5">5</option>
+            <option value="10">10</option>
+            <option value="15">15</option>
+          </select>
+        </p>
+      </div>
+
+      <!--  Join Public mode: Public Rooms table  -->
+      <div class="lobby-block" id="publicRoomsBlock">
+        <h3>Public Rooms</h3>
+        <p class="hint">Pick a room with at least one player already inside.</p>
+
+        <table id="publicRoomsTable" border="1" style="margin:0 auto;">
+          <thead>
+            <tr>
+              <th>Room</th>
+              <th>Players</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Filled by game.js with available public rooms -->
+          </tbody>
+        </table>
+      </div>
+
+      <div class="row" style="margin-top: 16px;">
         <button id="startGameBtn">Start Game</button>
         <button id="openGuideBtn">How to Play</button>
+        <button id="roundLobbyBtn">Go to Lobby</button>
       </div>
+
+      <p id="lobbyError" style="color:#ff8080; min-height:1.2em;"></p>
     </section>
 
-    <!-- ===== Round (playable core) ===== -->
+
+
+    <!-- Round (playable core) -->
     <section id="roundScreen" class="screen hidden">
       <div class="row between">
         <h2 id="clueDisplay">CLUE: ___</h2>
-        <button id="pauseBtn">Pause</button>
+        <div class="row">
+          <button id="pauseBtn">Pause</button>
+          <button id="quitToLobbyBtn">Go to Lobby</button>
+        </div>
       </div>
+
+      <!-- Room info banner -->
+      <p id="roomInfo"></p>
+
+      <!--  New: per-round clue entry (for this player)  -->
+      <section id="clueEntrySection" class="clue-setup">
+        <h3>Your clue for this round</h3>
+        <p class="hint">
+          Enter a clue, song, and singer.
+        </p>
+
+        <input id="clueTextInput" type="text" placeholder="Clue (word or phrase)" />
+        <input id="clueSongInput" type="text" placeholder="Correct song title" />
+        <input id="clueSingerInput" type="text" placeholder="Correct singer/artist" />
+        <button id="submitClueBtn">Submit Your Clue</button>
+        <p id="clueFeedback" style="min-height:1.2em;"></p>
+      </section>
+
+      <!-- Existing guessing UI (for now still uses prototype clues) -->
       <input id="guessInput" type="text" placeholder="Your Guess" />
-      <button id="submitGuessBtn">Submit</button>
+      <button id="submitGuessBtn">Submit Guess</button>
       <p id="feedback"></p>
       <div id="scoreboard"></div>
     </section>
 
-    <!-- ===== Pause (counts as splash per rubric note) ===== -->
+
+    <!-- Pause -->
     <section id="pauseScreen" class="screen hidden">
       <h2>⏸️ Paused</h2>
       <p>Press <b>ENTER</b> or click Resume to continue.</p>
@@ -71,15 +182,21 @@
       </div>
     </section>
 
-    <!-- ===== Results ===== -->
+    <!-- Results -->
     <section id="resultsScreen" class="screen hidden">
       <h2>Results</h2>
+
+      <p id="resultsRoomInfo"></p>
       <div id="resultsBoard"></div>
-      <button id="playAgainBtn">Play Again</button>
+
+      <div class="row">
+        <button id="resultsLobbyBtn">Lobby</button>
+        <button id="playAgainBtn">Play Again</button>
+      </div>
     </section>
   </main>
 
-  <!-- Save/Load controls (visible for demo) -->
+  <!-- Save/Load controls -->
   <footer>
     <button onclick="handleSaveClick()">💾 Save</button>
     <button onclick="handleLoadClick()">📂 Load</button>
@@ -87,10 +204,44 @@
     <input type="file" accept="application/json" onchange="importSaveFile(this.files[0])">
   </footer>
 
-  <!-- Toast -->
   <div id="toast" class="toast hidden">Toast</div>
 
-  <script src="saveLoad.js"></script>
+  
+  <!--  Audio elements (managed by game.js)  -->
+  <audio id="bgMusic" loop>
+    <!-- The src will be set from JS, but we can provide a default -->
+    <source src="bg_retro.mp3" type="audio/mpeg" />
+  </audio>
+
+  <audio id="sfxClick">
+    <source src="sfx_click.mp3" type="audio/mpeg" />
+  </audio>
+
+  <audio id="sfxCorrect">
+    <source src="sfx_correct.mp3" type="audio/mpeg" />
+  </audio>
+
+  <audio id="sfxWrong">
+    <source src="sfx_wrong.mp3" type="audio/mpeg" />
+  </audio>
+
+  <audio id="musicVictory">
+    <source src="music_victory.mp3" type="audio/mpeg" />
+  </audio>
+
+  <!--  Triggered video (shown on Results)  -->
+  <div id="videoOverlay" class="hidden">
+    <!-- Simple overlay container; you can style with CSS -->
+    <video id="confettiVideo" width="480" height="270">
+      <source src="confetti.mp4" type="video/mp4" />
+      <!-- Fallback text -->
+      Your browser does not support the video tag.
+    </video>
+  </div>
+
+
   <script src="game.js"></script>
+  <script src="saveLoad.js"></script>
+
 </body>
 </html>
