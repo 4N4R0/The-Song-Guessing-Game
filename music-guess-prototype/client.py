@@ -1,15 +1,4 @@
-"""
-client.py - Simple TCP client for the multiplayer guessing game
-
-This file is responsible for:
-- Connecting to the server over TCP
-- Sending protocol commands (REGISTER, LIST_GAMES, CREATE_GAME, etc.)
-- Receiving lines from the server and printing them
-- Providing a simple text menu so you can test all protocol features
-
-We keep networking code in small helper functions so the "UI" code
-(menu loop) doesn't directly call socket methods.
-"""
+# client.py - Simple TCP client for the multiplayer guessing game
 
 import socket
 import threading
@@ -21,22 +10,16 @@ SERVER_PORT = 5000         # must match server.py
 
 
 # NetworkClient class
-
 class NetworkClient:
-    """
-    Encapsulates low-level socket operations, so the rest of the code
-    uses simple methods like send_command("REGISTER|Ahn").
-    """
+    # Encapsulates low-level socket operations, so the rest of the code uses simple methods like send_command("REGISTER|Ahn")
     def __init__(self, host, port):
         self.host = host
         self.port = port
         self.sock = None
         self.running = False
 
+    # Create a TCP socket and connect to the server
     def connect(self):
-        """
-        Create a TCP socket and connect to the server.
-        """
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.connect((self.host, self.port))
         self.running = True
@@ -45,11 +28,10 @@ class NetworkClient:
         t = threading.Thread(target=self._recv_loop, daemon=True)
         t.start()
 
+    #Continuously read lines from the server and print them
     def _recv_loop(self):
-        """
-        Continuously read lines from the server and print them.
-        This models "server pushes" like chat and game events.
-        """
+
+        # This models "server pushes" like chat and game events
         f = self.sock.makefile("r")
         try:
             for raw_line in f:
@@ -62,14 +44,12 @@ class NetworkClient:
         finally:
             self.running = False
 
+    #Send a single line command to the server
     def send_command(self, command_line):
-        """
-        Send a single line command to the server.
-        The menu code will build the string, we only add '\n' and send.
-        """
         if not self.sock:
             print("[ERROR] Not connected")
             return
+        #The menu code will build the string, it only add '\n' and send
         if not command_line.endswith("\n"):
             command_line += "\n"
         try:
@@ -79,9 +59,7 @@ class NetworkClient:
             self.running = False
 
     def close(self):
-        """
-        Close the socket.
-        """
+        # Close the socket 
         self.running = False
         if self.sock:
             try:
@@ -93,11 +71,9 @@ class NetworkClient:
 
 
 # Simple menu / UI 
-
 def print_menu():
-    """
-    Show the main commands available to the user.
-    """
+
+    # Show the main commands available to the user
     print("\n=== Multiplayer Guessing Game Client ===")
     print("1) REGISTER")
     print("2) LIST_GAMES")
@@ -107,7 +83,8 @@ def print_menu():
     print("6) UNREGISTER")
     print("7) CHAT")
     print("8) GUESS")
-    print("9) Quit client")
+    print("9) SET_CLUE (clue + song + singer)")
+    print("0) Quit client")
 
 
 def main():
@@ -172,6 +149,18 @@ def main():
                 print("[WARN] Guess cannot be empty")
 
         elif choice == "9":
+            # Host (or any player) sets the current round's clue
+            clue = input("Clue (word or phrase): ").strip()
+            song = input("Correct song title: ").strip()
+            singer = input("Correct singer/artist: ").strip()
+
+            if not clue or not song or not singer:
+                print("[WARN] All fields are required (clue, song, singer)")
+                continue
+            # We send all three fields to the server
+            client.send_command(f"SET_CLUE|{clue}|{song}|{singer}")
+
+        elif choice == "0":
             print("[INFO] Quitting client...")
             break
 

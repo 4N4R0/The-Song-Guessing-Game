@@ -136,40 +136,41 @@
     </section>
 
 
+<!-- "quitToLobbyBtn" -->
+<!-- Guess Screen (Round) -->
+<section id="roundScreen" class="screen hidden">
+  <div class="row between">
+    <h2 id="clueDisplay">CLUE:</h2>
+    <div class="row">
+      <button id="pauseBtn">Pause</button>
+      <button id="roundLobbyBtn">Lobby</button>
+    </div>
+  </div>
 
-    <!-- Round (playable core) -->
-    <section id="roundScreen" class="screen hidden">
-      <div class="row between">
-        <h2 id="clueDisplay">CLUE: ___</h2>
-        <div class="row">
-          <button id="pauseBtn">Pause</button>
-          <button id="quitToLobbyBtn">Go to Lobby</button>
-        </div>
-      </div>
+  <!-- Show room + round info -->
+  <p id="roomInfo"></p>
 
-      <!-- Room info banner -->
-      <p id="roomInfo"></p>
+  <!-- The player makes TWO guesses: Song + Singer/Band -->
+  <div class="lobby-block">
+    <label for="guessSongInput">Your guess - Song title:</label>
+    <input id="guessSongInput" type="text" placeholder="e.g. Umbrella" />
+  </div>
+  <div class="lobby-block">
+    <label for="guessSingerInput">Your guess - Singer / Band:</label>
+    <input id="guessSingerInput" type="text" placeholder="e.g. Rihanna" />
+  </div>
 
-      <!--  New: per-round clue entry (for this player)  -->
-      <section id="clueEntrySection" class="clue-setup">
-        <h3>Your clue for this round</h3>
-        <p class="hint">
-          Enter a clue, song, and singer.
-        </p>
+  <p id="feedback" style="min-height:1.2em;"></p>
 
-        <input id="clueTextInput" type="text" placeholder="Clue (word or phrase)" />
-        <input id="clueSongInput" type="text" placeholder="Correct song title" />
-        <input id="clueSingerInput" type="text" placeholder="Correct singer/artist" />
-        <button id="submitClueBtn">Submit Your Clue</button>
-        <p id="clueFeedback" style="min-height:1.2em;"></p>
-      </section>
+  <div class="row">
+    <button id="submitGuessBtn">Submit Guess</button>
+  </div>
 
-      <!-- Existing guessing UI (for now still uses prototype clues) -->
-      <input id="guessInput" type="text" placeholder="Your Guess" />
-      <button id="submitGuessBtn">Submit Guess</button>
-      <p id="feedback"></p>
-      <div id="scoreboard"></div>
-    </section>
+  <!-- Live scoreboard -->
+  <h3>Scoreboard</h3>
+  <div id="scoreboard"></div>
+</section>
+
 
 
     <!-- Pause -->
@@ -194,6 +195,91 @@
         <button id="playAgainBtn">Play Again</button>
       </div>
     </section>
+
+    <!-- Clue Entry Screen -->
+    <section id="clueEntryScreen" class="screen hidden">
+      <h2>Round Setup - Your Clue</h2>
+
+      <!-- Shows the current round number -->
+      <p id="clueRoundLabel">Round 1</p>
+
+      <!-- Shows which player is currently active -->
+      <p id="cluePlayerLabel">Player: (name here)</p>
+
+      <!-- The clue text (word or short phrase) -->
+      <div class="lobby-block">
+        <label for="clueTextInput">Clue (word or short phrase):</label>
+        <input id="clueTextInput" type="text" placeholder="e.g. RAIN, RED DRESS" />
+      </div>
+
+      <!-- Correct song title -->
+      <div class="lobby-block">
+        <label for="clueSongInput">Correct song title:</label>
+        <input id="clueSongInput" type="text" placeholder="e.g. Umbrella" />
+      </div>
+
+      <!-- Correct singer / band -->
+      <div class="lobby-block">
+        <label for="clueSingerInput">Correct singer / band:</label>
+        <input id="clueSingerInput" type="text" placeholder="e.g. Rihanna" />
+      </div>
+
+      <!-- Feedback text for this screen (errors or "saved" messages) -->
+      <p id="clueFeedback" style="min-height:1.2em;"></p>
+
+      <!-- Buttons for this screen -->
+      <div class="row">
+        <!-- Saves the clue + moves to "waiting" -->
+        <button id="submitClueBtn">Save my clue</button>
+        <!-- Optional escape back to main menu -->
+        <button id="clueLobbyBtn">Lobby</button>
+        <!-- Only the host sees/uses this to begin the round -->
+        <button id="clueStartBtn">Start</button>
+      </div>
+    </section>
+
+
+    <!-- Waiting for Players Screen -->
+    <section id="waitingScreen" class="screen hidden">
+      <h2>Waiting for all players...</h2>
+      <p>Each player is submitting their clue for this round.</p>
+
+      <!-- Player avatars + names appear here when clues are submitted -->
+      <div id="waitingPlayersContainer"></div>
+
+      <!-- Text that tells you if you're the host or waiting on someone else -->
+      <p id="waitingHint" class="hint">
+        (In a real multiplayer game, this would update as other players submit.)
+      </p>
+
+      <!-- Debug-only button to fake Player 2 + clue (for testing) -->
+      <button id="debugAddP2Btn">DEBUG: Add Player 2 + Clue</button>
+
+      <!-- Only the host sees/uses this to begin the guessing phase -->
+      <button id="waitingStartBtn">Start Guessing</button>
+    </section>
+
+
+    <!-- Clue Review Screen -->
+    <section id="reviewScreen" class="screen hidden">
+      <h2>Clue Review</h2>
+
+      <!-- Which clue are we reviewing -->
+      <p id="reviewClueLabel"></p>
+
+      <!-- List of all guesses for this clue -->
+      <div id="reviewGuessesContainer"></div>
+
+      <!-- Area for clue owner actions -->
+      <p id="reviewRoleHint"></p>
+
+      <div class="row">
+        <button id="reviewNextClueBtn">Next clue</button>
+        <button id="reviewLobbyBtn">Lobby</button>
+      </div>
+    </section>
+
+
   </main>
 
   <!-- Save/Load controls -->

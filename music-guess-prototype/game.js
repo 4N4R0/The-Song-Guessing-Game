@@ -1,176 +1,69 @@
-// Music Guess - Game Logic
+// Music Guess - Core Game Logic
 
-// Global Game State
-
-// list of rooms currently available in the game, in the real multiplayer version, this would live on the server
+// List of all rooms created in this browser
 let rooms = [];
 
-// Current client-side game state (for this browser tab).
+ 
+// Current game state
 let currentState = {
-  // Single local player representation
+  // Information about the local player (this browser tab)
   player: {
-    id: null,        // numeric index in room.players
-    name: "",
-    avatar: "cassette"
+    id: null,           // numeric index in room.players
+    name: "",           
+    avatar: "cassette", 
   },
 
-  // The room this local player is currently in (snapshot)
+  // Snapshot of the room this player is in
   room: {
-    roomId: null,
-    roomName: "",
-    isPrivate: false,
-    password: null,
-    maxPlayers: 4,
-    category: "Pop",
-    roundsPlanned: 3,
-    hostId: null,        // id in room.players array
-    players: []          // [{id, name}]
+    roomId: null,       // unique room id like "POP-7F3B9C"
+    roomName: "",       // display name like "Room Neon Pop
+    isPrivate: false,   // true if private room / requires password
+    password: null,     // password for private rooms
+    maxPlayers: 4,      // max number of players allowed
+    category: "Pop",    // music category: Pop, 80s, Latin
+    roundsPlanned: 3,   // how many rounds the room will play
+    hostId: null,       // numeric id of host in players array
+    players: [],        // list of {id, name, avatar}
   },
 
-  // Which part of the UI we are on
+  // Which screen/phase the UI is currently showing
   session: {
-    phase: "splash"      // "splash" | "lobby" | "guide" | "round" | "pause" | "results"
+    phase: "splash",    // "splash" | "lobby" | "guide" | "clueEntry" | "waiting" | "round" | "review" | "pause" | "results"
   },
 
-  // Progress inside the current room/game
+  // Progress data across the game/room
   progress: {
-    currentRound: 1,
-    currentClue: { text: "RAIN", mode: "word" }, // still prototype clue
-    cluesByRound: {},      // e.g. {1: [{playerId, clue, song, singer}]}
-    scores: []             // [{ player, points }]
-  }
+    currentRound: 1,            // current round number
+    currentClueIndex: 0,        // current clue index in this round
+    currentRoundClues: [],      // list of clues for the current round
+    guessesByClue: {},          // map: clueIndex -> [ guesses ]
+    scores: [],                 // scoreboard: [{ player, points }]
+  },
 };
 
-// "create" => full Room Settings (host sets everything)
-// "joinPublic" => join existing room (public rooms table)
-// "privateSimple" => simple private room page (only name + room + password visible)
+// Lobby mode decides which view is inside lobbyScreen
+// "create"       => host creating a new room
+// "joinPublic"   => player joining a public room
+// "joinPrivate"  => player joining an existing private room
 let lobbyMode = "create";
 
-// When joining public rooms, we need to know which one is selected.
+// Which public room row is currently selected in the table
 let selectedPublicRoomId = null;
 
 
-// Helper Functions - Room IDs & Names
-const ROOM_ADJECTIVES = ["Neon", "Retro", "Electric", "Cosmic", "Disco", "Turbo", "Funky", "Groovy", "Vibrant", "Luminous", "Dynamic", "Radiant", "Sonic", "Harmonic", "Melodic", "Rhythmic", "Epic", "Chill", "Lively", "Vivid"];
+ 
+// Helper constants & functions
+ 
 
+// List of adjectives used for random room names
+const ROOM_ADJECTIVES = [
+  "Neon", "Retro", "Electric", "Cosmic", "Disco", "Turbo",
+  "Funky", "Groovy", "Vibrant", "Luminous", "Dynamic",
+  "Radiant", "Sonic", "Harmonic", "Melodic", "Rhythmic",
+  "Epic", "Chill", "Lively", "Vivid"
+];
 
-// Audio & Video Manager
-
-// Keep track of whether we've already tried to start background music
-// This avoids spamming play() calls
-let bgMusicStarted = false;
-
-// Play or resume the looping background music
-function startBackgroundMusic() {
-  // If we don't have the <audio> element, do nothing (safety check)
-  if (!bgMusicEl) return;
-
-  // Set volume to something reasonable (0.0 to 1.0)
-  bgMusicEl.volume = 0.25;
-
-  // Try to play the music. This returns a Promise in modern browsers
-  const playPromise = bgMusicEl.play();
-
-  // Some browsers might reject the Promise if autoplay is blocked,
-  // so we catch it to avoid console errors.
-  if (playPromise !== undefined) {
-    playPromise
-      .then(() => {
-        // Successfully started background music
-        bgMusicStarted = true;
-      })
-      .catch((err) => {
-        // Autoplay probably blocked; we can try again on next click.
-        console.warn("Background music play blocked:", err);
-      });
-  }
-}
-
-// Pause the background music (like when going back to Lobby)
-function stopBackgroundMusic() {
-  if (!bgMusicEl) return;
-  bgMusicEl.pause();
-}
-
-// Play a short sound effect by name
-function playSfx(type) {
-  // Choose which <audio> element to use based on the type
-  let el = null;
-
-  if (type === "click")   el = sfxClickEl;
-  if (type === "correct") el = sfxCorrectEl;
-  if (type === "wrong")   el = sfxWrongEl;
-
-  // If we didn't find a matching element, bail out
-  if (!el) return;
-
-  // Always rewind to the start so it can play again quickly
-  el.currentTime = 0;
-
-  // Play the sound (no need for Promise handling, it's very short)
-  el.play().catch((err) => {
-    console.warn("SFX play blocked:", err);
-  });
-}
-
-// Play the longer "victory" music track, called when we show the Results screen
-function playVictoryMusic() {
-  stopBackgroundMusic() // stop bg music first
-  if (!musicVictoryEl) return;
-
-  // Set volume a bit higher than background, but still reasonable
-  musicVictoryEl.volume = 0.4;
-
-  // Rewind to the start so it always plays from the beginning
-  musicVictoryEl.currentTime = 0;
-
-  // Start playing the victory music
-  musicVictoryEl.play().catch((err) => {
-    console.warn("Victory music play blocked:", err);
-  });
-}
-
-// Stop the victory music (e.g., when leaving Results)
-function stopVictoryMusic() {
-  if (!musicVictoryEl) return;
-  musicVictoryEl.pause();
-}
-
-// Show the video overlay and play the confetti clip, called when we show the Results screen
-function showConfettiVideo() {
-  if (!videoOverlayEl || !confettiVideoEl) return;
-
-  // Make the overlay visible (you can style it in CSS)
-  videoOverlayEl.classList.remove("hidden");
-
-  // Rewind the video to the beginning
-  confettiVideoEl.currentTime = 0;
-
-  // Play the video.
-  confettiVideoEl.play().catch((err) => {
-    console.warn("Video play blocked:", err);
-  });
-
-  // Optional: when the video ends, hide the overlay again
-  confettiVideoEl.onended = () => {
-    videoOverlayEl.classList.add("hidden");
-  };
-}
-
-// Hide the video overlay and pause the video, called when leaving Results or going back to Lobby
-function hideConfettiVideo() {
-  if (!videoOverlayEl || !confettiVideoEl) return;
-
-  // Pause the video and reset to the beginning.
-  confettiVideoEl.pause();
-  confettiVideoEl.currentTime = 0;
-
-  // Hide the overlay so it does not cover the UI.
-  videoOverlayEl.classList.add("hidden");
-}
-
-
-// Avatars (character images)
+// Avatar definitions (character images represented by emoji)
 const AVATARS = [
   { id: "cassette",    label: "Cassette Tape",   emoji: "📼" },
   { id: "vinyl",       label: "Vinyl Record",    emoji: "💿" },
@@ -181,25 +74,20 @@ const AVATARS = [
   { id: "sunglasses",  label: "Sunglasses",      emoji: "😎" },
   { id: "headphones",  label: "Headphones",      emoji: "🎧" },
   { id: "boombox",     label: "Boombox",         emoji: "📻" },
-  { id: "musicNote",   label: "Music Note",      emoji: "🎵" }
+  { id: "musicNote",   label: "Music Note",      emoji: "🎵" },
 ];
 
-// Helper: get emoji from avatar id
-function emojiForAvatar(id) {
-  const found = AVATARS.find(a => a.id === id);
-  return found ? found.emoji : "🎵";
-}
-
-
+// Convert category into a short code like "POP" or "E80"
 function shortCategoryCode(category) {
   if (!category) return "GEN";
   const c = category.toLowerCase();
-  if (c.includes("pop")) return "POP";
-  if (c.includes("80")) return "E80";
+  if (c.includes("pop"))   return "POP";
+  if (c.includes("80"))    return "E80";
   if (c.includes("latin")) return "LAT";
   return category.slice(0, 3).toUpperCase();
 }
 
+// Generate a random hex string of given length (used in room IDs)
 function randomHex(len) {
   let out = "";
   const chars = "0123456789ABCDEF";
@@ -209,59 +97,63 @@ function randomHex(len) {
   return out;
 }
 
+// Pick a random adjective from ROOM_ADJECTIVES
 function pickRandomAdjective() {
   return ROOM_ADJECTIVES[Math.floor(Math.random() * ROOM_ADJECTIVES.length)];
 }
 
-// Example: "POP-7F3B9C"
+// Example room id: "POP-7F3B9C"
 function generateRoomId(category) {
   const code = shortCategoryCode(category);
-  const hex = randomHex(6);
+  const hex  = randomHex(6);
   return `${code}-${hex}`;
 }
 
-// Example: "Room Neon Pop #4821"
+// Example room name: "Room Neon Pop #4821"
 function generateRoomName(category) {
   const adj = pickRandomAdjective();
   const num = Math.floor(1000 + Math.random() * 9000);
   return `Room ${adj} ${category} #${num}`;
 }
 
+// Find emoji for an avatar id; fallback note if not found
+function emojiForAvatar(id) {
+  const found = AVATARS.find(a => a.id === id);
+  return found ? found.emoji : "🎵";
+}
 
-// Helper Functions - Players
-
-// Auto-name players if they leave the name blank
+// Auto-name players when they leave the name empty
 function getAutoPlayerName(room) {
   const players = room.players || [];
   if (players.length === 0) return "Host";
   return `Player ${players.length}`;
 }
 
-// Ensure the current player is in the room's players list. Also make sure we store their chosen avatar
-// Returns that player's id (numeric index)
+// Ensure local player is inside currentState.room.players
+// Returns the player's numeric id (index in room.players array)
 function ensureCurrentPlayerInRoom() {
   const r = currentState.room;
   if (!r.players) r.players = [];
 
-  // Try to find an existing entry by name
+  // Try to find existing player by name
   let existing = r.players.find(p => p.name === currentState.player.name);
   if (existing) {
-    // Update avatar in case the player changed it
+    // Update avatar if player changed it
     existing.avatar = currentState.player.avatar;
     currentState.player.id = existing.id;
     return existing.id;
   }
 
-  // If not found, create a new entry at the end
+  // If not found, create a new player entry
   const newId = r.players.length;
   const newPlayer = {
     id: newId,
     name: currentState.player.name,
-    avatar: currentState.player.avatar
+    avatar: currentState.player.avatar,
   };
   r.players.push(newPlayer);
 
-  // If this is the first player, make them host
+  // If this is first player in the room, make them host
   if (r.hostId === null || r.hostId === undefined) {
     r.hostId = newId;
   }
@@ -270,15 +162,12 @@ function ensureCurrentPlayerInRoom() {
   return newId;
 }
 
-
-// Helper Functions - Rooms array
-
-// Find a room in the global rooms[] list by its roomId
+// Find a room in global rooms[] by its roomId
 function findRoomById(roomId) {
   return rooms.find(r => r.roomId === roomId) || null;
 }
 
-// Save/overwrite the currentState.room into rooms[], so the lobby "public rooms" list has up-to-date info
+// Insert or update currentState.room into global rooms[]
 function upsertCurrentRoomIntoRooms() {
   const r = currentState.room;
   if (!r.roomId) return;
@@ -291,43 +180,32 @@ function upsertCurrentRoomIntoRooms() {
   }
 }
 
+ 
+// DOM references
+ 
 
-// DOM References
+// Screen containers
 const screens = {
-  splash:  document.getElementById("splashScreen"),
-  guide:   document.getElementById("guideScreen"),
-  lobby:   document.getElementById("lobbyScreen"),
-  round:   document.getElementById("roundScreen"),
-  pause:   document.getElementById("pauseScreen"),
-  results: document.getElementById("resultsScreen"),
+  splash:    document.getElementById("splashScreen"),
+  guide:     document.getElementById("guideScreen"),
+  lobby:     document.getElementById("lobbyScreen"),
+  clueEntry: document.getElementById("clueEntryScreen"),
+  waiting:   document.getElementById("waitingScreen"),
+  round:     document.getElementById("roundScreen"),
+  review:    document.getElementById("reviewScreen"),
+  pause:     document.getElementById("pauseScreen"),
+  results:   document.getElementById("resultsScreen"),
 };
 
-// Audio DOM elements: Background music <audio> element (looping)
-const bgMusicEl      = document.getElementById("bgMusic");
-
-// Short sound effects <audio> elements
-const sfxClickEl     = document.getElementById("sfxClick");
-const sfxCorrectEl   = document.getElementById("sfxCorrect");
-const sfxWrongEl     = document.getElementById("sfxWrong");
-
-// Triggered music (longer victory song) <audio> element
-const musicVictoryEl = document.getElementById("musicVictory");
-
-// Video DOM elements: Overlay div that holds the video (we show/hide this)
-const videoOverlayEl = document.getElementById("videoOverlay");
-// Actual <video> element that plays the confetti (or other) clip
-const confettiVideoEl = document.getElementById("confettiVideo");
-
-
-// Avatar selection
+// Avatar selection container
 const avatarChoices = document.getElementById("avatarChoices");
 
-// Splash buttons
+// Splash screen buttons
 const splashPublicBtn     = document.getElementById("splashPublicBtn");
 const splashPrivateBtn    = document.getElementById("splashPrivateBtn");
 const splashCreateRoomBtn = document.getElementById("splashCreateRoomBtn");
 
-// Lobby fields
+// Lobby inputs and blocks
 const playerNameInput      = document.getElementById("playerName");
 const roomNameInput        = document.getElementById("roomNameInput");
 const roomPrivacySelect    = document.getElementById("roomPrivacySelect");
@@ -335,316 +213,332 @@ const roomPasswordInput    = document.getElementById("roomPasswordInput");
 const roomMaxPlayersSelect = document.getElementById("roomMaxPlayersSelect");
 const roomCategorySelect   = document.getElementById("roomCategorySelect");
 const roomRoundsSelect     = document.getElementById("roomRoundsSelect");
+const roomSettingsBlock    = document.getElementById("roomSettingsBlock");
+const publicRoomsBlock     = document.getElementById("publicRoomsBlock");
+const publicRoomsTable     = document.getElementById("publicRoomsTable");
 const lobbyError           = document.getElementById("lobbyError");
 
-const roomSettingsBlock = document.getElementById("roomSettingsBlock");
-const publicRoomsBlock  = document.getElementById("publicRoomsBlock");
-const publicRoomsTable  = document.getElementById("publicRoomsTable");
-
-// Room settings rows (for show/hide)
+// Rows show/hide depending on lobby mode
 const privacyRow    = document.getElementById("privacyRow");
 const maxPlayersRow = document.getElementById("maxPlayersRow");
 const categoryRow   = document.getElementById("categoryRow");
 const roundsRow     = document.getElementById("roundsRow");
 const passwordRow   = document.getElementById("passwordRow");
-passwordRow.style.display = "none"; // default hidden until needed
 
-// Lobby buttons on other screens
-const roundLobbyBtn   = document.getElementById("roundLobbyBtn");
+// Lobby buttons
+const startGameBtn  = document.getElementById("startGameBtn");
+const openGuideBtn  = document.getElementById("openGuideBtn");
+const gotoLobbyBtn  = document.getElementById("gotoLobbyBtn");   // from guide back to splash
+
+// Round screen elements
+const clueDisplay    = document.getElementById("clueDisplay");
+const roomInfo       = document.getElementById("roomInfo");
+const guessSongInput = document.getElementById("guessSongInput");
+const guessSingerInput = document.getElementById("guessSingerInput");
+const feedback       = document.getElementById("feedback");
+const scoreboard     = document.getElementById("scoreboard");
+
+// Pause & results
+const pauseBtn        = document.getElementById("pauseBtn");
+const resumeBtn       = document.getElementById("resumeBtn");
+const quitToLobbyBtn  = document.getElementById("quitToLobbyBtn");
+const resultsRoomInfo = document.getElementById("resultsRoomInfo");
+const resultsBoard    = document.getElementById("resultsBoard");
 const resultsLobbyBtn = document.getElementById("resultsLobbyBtn");
+const playAgainBtn    = document.getElementById("playAgainBtn");
 
+// “Lobby” button inside round screen (note: HTML uses same id as lobby)
+const roundLobbyBtn = document.getElementById("roundLobbyBtn");
 
-// Round / results DOM
-const clueDisplay      = document.getElementById("clueDisplay");
-const roomInfo         = document.getElementById("roomInfo");
-const guessInput       = document.getElementById("guessInput");
-const feedback         = document.getElementById("feedback");
-const scoreboard       = document.getElementById("scoreboard");
-const resultsRoomInfo  = document.getElementById("resultsRoomInfo");
-const resultsBoard     = document.getElementById("resultsBoard");
-
-// Clue submission DOM
+// Clue entry elements
+const clueRoundLabel  = document.getElementById("clueRoundLabel");
+const cluePlayerLabel = document.getElementById("cluePlayerLabel");
 const clueTextInput   = document.getElementById("clueTextInput");
 const clueSongInput   = document.getElementById("clueSongInput");
 const clueSingerInput = document.getElementById("clueSingerInput");
 const clueFeedback    = document.getElementById("clueFeedback");
+const submitClueBtn   = document.getElementById("submitClueBtn");
+const clueLobbyBtn    = document.getElementById("clueLobbyBtn");
 
-// Buttons
-const startGameBtn   = document.getElementById("startGameBtn");
-const openGuideBtn   = document.getElementById("openGuideBtn");
-const pauseBtn       = document.getElementById("pauseBtn");
-const resumeBtn      = document.getElementById("resumeBtn");
-const quitToLobbyBtn = document.getElementById("quitToLobbyBtn");
-const playAgainBtn   = document.getElementById("playAgainBtn");
-const submitGuessBtn = document.getElementById("submitGuessBtn");
-const submitClueBtn  = document.getElementById("submitClueBtn");
-const gotoLobbyBtn   = document.getElementById("gotoLobbyBtn");
+// Waiting screen elements
+const waitingPlayersContainer = document.getElementById("waitingPlayersContainer");
+const waitingHint             = document.getElementById("waitingHint");
+const waitingStartBtn         = document.getElementById("waitingStartBtn");
+const debugAddP2Btn           = document.getElementById("debugAddP2Btn");
 
+// Review screen elements
+const reviewClueLabel        = document.getElementById("reviewClueLabel");
+const reviewGuessesContainer = document.getElementById("reviewGuessesContainer");
+const reviewRoleHint         = document.getElementById("reviewRoleHint");
+const reviewNextClueBtn      = document.getElementById("reviewNextClueBtn");
+const reviewLobbyBtn         = document.getElementById("reviewLobbyBtn");
 
-// Render the avatar choices under the name input
-// The selected avatar is stored in currentState.player.avatar
+// Audio elements
+const bgMusicEl      = document.getElementById("bgMusic");
+const sfxClickEl     = document.getElementById("sfxClick");
+const sfxCorrectEl   = document.getElementById("sfxCorrect");
+const sfxWrongEl     = document.getElementById("sfxWrong");
+const musicVictoryEl = document.getElementById("musicVictory");
+
+// Video elements
+const videoOverlayEl  = document.getElementById("videoOverlay");
+const confettiVideoEl = document.getElementById("confettiVideo");
+
+// Toast (small popup message)
+const toastEl = document.getElementById("toast");
+
+ 
+// Audio / Video helpers
+ 
+
+// Track whether background music started once already
+let bgMusicStarted = false;
+
+// Start or resume looping background music
+function startBackgroundMusic() {
+  if (!bgMusicEl) return;
+  bgMusicEl.volume = 0.25;
+  const playPromise = bgMusicEl.play();
+  if (playPromise !== undefined) {
+    playPromise
+      .then(() => {
+        bgMusicStarted = true;
+      })
+      .catch(err => {
+        console.warn("Background music play blocked:", err);
+      });
+  }
+}
+
+// Pause background music
+function stopBackgroundMusic() {
+  if (!bgMusicEl) return;
+  bgMusicEl.pause();
+}
+
+// Play short SFX by type: "click" | "correct" | "wrong"
+function playSfx(type) {
+  let el = null;
+  if (type === "click")   el = sfxClickEl;
+  if (type === "correct") el = sfxCorrectEl;
+  if (type === "wrong")   el = sfxWrongEl;
+  if (!el) return;
+  el.currentTime = 0;
+  el.play().catch(err => {
+    console.warn("SFX play blocked:", err);
+  });
+}
+
+// Play long “victory” track for results screen
+function playVictoryMusic() {
+  stopBackgroundMusic();
+  if (!musicVictoryEl) return;
+  musicVictoryEl.volume = 0.4;
+  musicVictoryEl.currentTime = 0;
+  musicVictoryEl.play().catch(err => {
+    console.warn("Victory music play blocked:", err);
+  });
+}
+
+// Stop victory music
+function stopVictoryMusic() {
+  if (!musicVictoryEl) return;
+  musicVictoryEl.pause();
+}
+
+// Show confetti video overlay
+function showConfettiVideo() {
+  if (!videoOverlayEl || !confettiVideoEl) return;
+  videoOverlayEl.classList.remove("hidden");
+  confettiVideoEl.currentTime = 0;
+  confettiVideoEl.play().catch(err => {
+    console.warn("Video play blocked:", err);
+  });
+  confettiVideoEl.onended = () => {
+    videoOverlayEl.classList.add("hidden");
+  };
+}
+
+// Hide confetti overlay
+function hideConfettiVideo() {
+  if (!videoOverlayEl || !confettiVideoEl) return;
+  confettiVideoEl.pause();
+  confettiVideoEl.currentTime = 0;
+  videoOverlayEl.classList.add("hidden");
+}
+
+ 
+// UI helpers
+ 
+
+// Simple toast message
+function toast(msg) {
+  if (!toastEl) return;
+  toastEl.textContent = msg;
+  toastEl.classList.remove("hidden");
+  setTimeout(() => toastEl.classList.add("hidden"), 1400);
+}
+
+// Render avatar choices in the lobby
 function renderAvatarChoices() {
+  // Clear old buttons
   avatarChoices.innerHTML = "";
 
+  // Create one button per avatar
   AVATARS.forEach(avatar => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "avatar-choice";
-    btn.textContent = avatar.emoji; // simple sample visual
+    btn.textContent = avatar.emoji;
     btn.title = avatar.label;
 
-    // Highlight the currently selected avatar
+    // If this avatar is selected, highlight border
     if (currentState.player.avatar === avatar.id) {
       btn.style.outline = "2px solid #00ff88";
     }
 
+    // On click, set avatar and re-render to update highlight
     btn.addEventListener("click", () => {
-      // Update selected avatar
       currentState.player.avatar = avatar.id;
-
-      // Re-render to update highlight
       renderAvatarChoices();
     });
-
+    
     avatarChoices.appendChild(btn);
   });
 }
 
+ 
+// Screen management
+ 
 
-
-// Event Listeners
-
-// Splash screen buttons
-splashPublicBtn.addEventListener("click", () => {
-  // Play a click sound for feedback on button press
-  playSfx("click");
-
-  // Try to start background music (user interaction happened)
-  startBackgroundMusic();
-
-  // Join an existing public room
-  lobbyMode = "joinPublic";
-  showScreen("lobby");
-});
-
-// Private path: join an existing private room
-splashPrivateBtn.addEventListener("click", () => {
-  // Play a click sound
-  playSfx("click");
-
-  // Start background music
-  startBackgroundMusic();
-
-  // Join an existing private room
-  lobbyMode = "joinPrivate";
-  roomPrivacySelect.value = "private";
-  showScreen("lobby");
-});
-
-// Create a room (default to public, but user can change)
-splashCreateRoomBtn.addEventListener("click", () => {
-  // Play a click sound
-  playSfx("click");
-
-  // Start background music
-  startBackgroundMusic();
-
-  // Create a room (full settings)
-  lobbyMode = "create";
-  roomPrivacySelect.value = "public";
-  passwordRow.style.display = "none";
-  showScreen("lobby");
-});
-
-// Show/hide password row when privacy dropdown changes
-roomPrivacySelect.addEventListener("change", () => {
-  const isPrivate = roomPrivacySelect.value === "private";
-  passwordRow.style.display = isPrivate ? "block" : "none";
-  if (!isPrivate) {
-    roomPasswordInput.value = "";
-  }
-});
-
-// Lobby buttons/listeners
-startGameBtn.addEventListener("click", startGame);
-openGuideBtn.addEventListener("click", () => {
-  playSfx("click");
-  showScreen("guide");
-});
-gotoLobbyBtn.addEventListener("click", () => {
-  playSfx("click");
-  showScreen("splash");
-});
-
-// Round / pause / results
-pauseBtn.addEventListener("click", () => showScreen("pause"));
-resumeBtn.addEventListener("click", () => showScreen("round"));
-quitToLobbyBtn.addEventListener("click", () => { 
-  playSfx("click");
-  resetGameState(); showScreen("splash"); 
-});
-playAgainBtn.addEventListener("click", restartGameInSameRoom);
-
-// Guess + clue input
-submitGuessBtn.addEventListener("click", submitGuess);
-submitClueBtn.addEventListener("click", handleClueSubmit);
-
-// Keyboard shortcut: ENTER to resume from pause
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && currentState.session.phase === "pause") {
-    showScreen("round");
-  }
-});
-
-// From guide screen back to splash "Lobby" page
-gotoLobbyBtn.addEventListener("click", () => {
-  playSfx("click");
-  resetGameState();
-  showScreen("splash");
-});
-
-// From round screen back to "Lobby"
-roundLobbyBtn.addEventListener("click", () => {
-  playSfx("click");
-  resetGameState();
-  showScreen("splash");
-});
-
-// From results screen back to "Lobby"
-resultsLobbyBtn.addEventListener("click", () => {
-  playSfx("click");
-  resetGameState();
-  showScreen("splash");
-});
-
-// From pause screen back to splash
-  quitToLobbyBtn.addEventListener("click", () => {
-    playSfx("click");
-    resetGameState();
-    showScreen("splash");
-  });
-
-// Toast helper
-function toast(msg) {
-  const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.classList.remove("hidden");
-  setTimeout(() => el.classList.add("hidden"), 1400);
-}
-
-
-// Screen Management
 function showScreen(which) {
   // Hide all screens
   Object.values(screens).forEach(s => s.classList.add("hidden"));
 
-  // Show requested screen
-  if (which === "splash")  screens.splash.classList.remove("hidden");
-  if (which === "guide")   screens.guide.classList.remove("hidden");
-  if (which === "lobby")   screens.lobby.classList.remove("hidden");
-  if (which === "round")   screens.round.classList.remove("hidden");
-  if (which === "pause")   screens.pause.classList.remove("hidden");
-  if (which === "results") screens.results.classList.remove("hidden");
+  // Show only the requested one
+  if (which === "splash")    screens.splash.classList.remove("hidden");
+  if (which === "guide")     screens.guide.classList.remove("hidden");
+  if (which === "lobby")     screens.lobby.classList.remove("hidden");
+  if (which === "clueEntry") screens.clueEntry.classList.remove("hidden");
+  if (which === "waiting")   screens.waiting.classList.remove("hidden");
+  if (which === "round")     screens.round.classList.remove("hidden");
+  if (which === "review")    screens.review.classList.remove("hidden");
+  if (which === "pause")     screens.pause.classList.remove("hidden");
+  if (which === "results")   screens.results.classList.remove("hidden");
 
+  // Remember current phase (for save/load)
   currentState.session.phase = which;
 
-  if (which === "round") {
-    startBackgroundMusic();
-    renderRoundUI();
-  }  
-  // When entering Results
-  if (which === "results") {
-    stopBackgroundMusic()
-    //render the final scores
-    renderResults();
-    // play a longer victory music track
-    playVictoryMusic();
-    // Show a confetti video
-    showConfettiVideo();
-  }
-  // When entering Lobby, we can stop victory music and hide the video
-  if (which === "lobby")   {
+  // When entering lobby, render it
+  if (which === "lobby") {
     stopVictoryMusic();
     hideConfettiVideo();
     renderLobby();
   }
-  // When going to Splash screen
-   if (which === "splash") {
-    // stop victory music and hide video
+
+  // When entering clue entry, render labels & clear inputs
+  if (which === "clueEntry") {
+    renderClueEntryUI();
+  }
+
+  // When entering waiting, render players
+  if (which === "waiting") {
+    renderWaitingScreen();
+  }
+
+  // When entering guess screen, render current clue & scoreboard
+  if (which === "round") {
+    startBackgroundMusic();
+    renderGuessUIForCurrentClue();
+    renderScoreboard();
+  }
+
+  // When entering review, render guesses for current clue
+  if (which === "review") {
+    renderReviewForCurrentClue();
+  }
+
+  // When entering results
+  if (which === "results") {
+    stopBackgroundMusic();
+    renderResults();
+    playVictoryMusic();
+    showConfettiVideo();
+  }
+
+  // When entering splash, make sure victory stuff is off
+  if (which === "splash") {
     stopVictoryMusic();
     hideConfettiVideo();
   }
 }
 
+ 
+// Lobby rendering & room logic
+ 
 
-// Lobby Rendering
-
-// Fill the lobby view based on the chosen mode
+// Populate lobby view based on lobbyMode
 function renderLobby() {
+  // Clear error message
   lobbyError.textContent = "";
 
-  // Always render avatar choices in the lobby
-  // so the player can see the available characters.
+  // Always show avatars
   renderAvatarChoices();
 
-
-  lobbyError.textContent = "";
-
+  // Switch UI between create / joinPrivate / joinPublic
   if (lobbyMode === "create") {
-    // Full Room Settings (host can configure everything)
+    // Show room settings, hide public rooms table
     roomSettingsBlock.style.display = "block";
     publicRoomsBlock.style.display  = "none";
 
+    // Fill fields from state
     populateLobbyFromState();
 
-    // Show all advanced settings rows
+    // Show all settings rows
     privacyRow.style.display    = "block";
     maxPlayersRow.style.display = "block";
     categoryRow.style.display   = "block";
     roundsRow.style.display     = "block";
 
-    // Password row depends on current privacy
+    // Show or hide password row based on privacy
     const isPrivate = roomPrivacySelect.value === "private";
     passwordRow.style.display = isPrivate ? "block" : "none";
 
   } else if (lobbyMode === "joinPrivate") {
-    // Simple private join page:
-    // Player Name + Room Name + Room password
+    // Join private room: only show name + room + password
     roomSettingsBlock.style.display = "block";
     publicRoomsBlock.style.display  = "none";
 
-    // Keep or restore the player name if we already know it
     playerNameInput.value = currentState.player.name || "";
-
-    // For joining, we DO NOT want to reuse the last room name/password.
-    // The user should type the target room they want to join.
-    roomNameInput.value     = "";
+    roomNameInput.value   = "";
     roomPasswordInput.value = "";
 
-    // Internally, this is always a private room
     roomPrivacySelect.value = "private";
 
-    // Show only Room Name + password rows
-    privacyRow.style.display    = "none";  // hide the privacy dropdown
+    privacyRow.style.display    = "none";
     maxPlayersRow.style.display = "none";
     categoryRow.style.display   = "none";
     roundsRow.style.display     = "none";
-
-    // Always show password row on this screen
     passwordRow.style.display   = "block";
+
+  } else if (lobbyMode === "joinPublic") {
+    // Join public room: show table of rooms, hide settings
+    roomSettingsBlock.style.display = "none";
+    publicRoomsBlock.style.display  = "block";
+
+    renderPublicRoomsTable();
   }
 }
 
-
-// Populate the Room Settings UI from currentState (used for create/private path).
+// Fill the room settings inputs from currentState
 function populateLobbyFromState() {
   const p = currentState.player;
   const r = currentState.room;
 
-  playerNameInput.value = p.name || "";
-  roomNameInput.value   = r.roomName || "";
-  roomPrivacySelect.value = r.isPrivate ? "private" : "public";
-  roomPasswordInput.value = r.password || "";
+  playerNameInput.value      = p.name || "";
+  roomNameInput.value        = r.roomName || "";
+  roomPrivacySelect.value    = r.isPrivate ? "private" : "public";
+  roomPasswordInput.value    = r.password || "";
   roomMaxPlayersSelect.value = String(r.maxPlayers || 4);
   roomCategorySelect.value   = r.category || "Pop";
   roomRoundsSelect.value     = String(r.roundsPlanned || 3);
@@ -653,14 +547,23 @@ function populateLobbyFromState() {
   passwordRow.style.display = isPrivate ? "block" : "none";
 }
 
-// Render the public rooms table from rooms[].
-// Only shows public rooms with at least one player.
+// Render table of public rooms (only those with players)
 function renderPublicRoomsTable() {
   const tbody = publicRoomsTable.querySelector("tbody");
   tbody.innerHTML = "";
 
   const publicRooms = rooms.filter(r => !r.isPrivate && r.players && r.players.length > 0);
-  selectedPublicRoomId = null; // reset selection
+  selectedPublicRoomId = null;
+
+  if (publicRooms.length === 0) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 2;
+    td.textContent = "No public rooms with players yet.";
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
 
   publicRooms.forEach(room => {
     const tr = document.createElement("tr");
@@ -676,52 +579,42 @@ function renderPublicRoomsTable() {
     tr.appendChild(countTd);
     tbody.appendChild(tr);
 
-    // Clicking a row selects that room
     tr.addEventListener("click", () => {
       selectedPublicRoomId = room.roomId;
-
-      // Simple highlight by bold text
+      // highlight selection
       [...tbody.querySelectorAll("tr")].forEach(row => row.style.fontWeight = "normal");
       tr.style.fontWeight = "bold";
     });
   });
-
-  if (publicRooms.length === 0) {
-    const tr = document.createElement("tr");
-    const td = document.createElement("td");
-    td.colSpan = 2;
-    td.textContent = "No public rooms with players yet.";
-    tr.appendChild(td);
-    tbody.appendChild(tr);
-  }
 }
 
-
-// Build Room from Lobby (Create/Private path)
+// Build a room object from lobby form (for create)
 function buildRoomFromLobby() {
-  const rawName   = roomNameInput.value.trim();
-  const privacy   = roomPrivacySelect.value;
-  const isPrivate = privacy === "private";
-  const pw        = roomPasswordInput.value.trim();
+  const rawName    = roomNameInput.value.trim();
+  const privacy    = roomPrivacySelect.value;
+  const isPrivate  = privacy === "private";
+  const pw         = roomPasswordInput.value.trim();
   const maxPlayers = parseInt(roomMaxPlayersSelect.value, 10);
   const category   = roomCategorySelect.value;
-  const roundsPlanned = parseInt(roomRoundsSelect.value, 10);
+  const rounds     = parseInt(roomRoundsSelect.value, 10);
 
   lobbyError.textContent = "";
 
+  // Validate private password
   if (isPrivate && !pw) {
-    // "wrong" sound for no matching room found
-    playSfx("wrong")
+    playSfx("wrong");
     lobbyError.textContent = "Private rooms require a password.";
     return null;
   }
-  if (![3, 5, 10, 15].includes(roundsPlanned)) {
-    // "wrong" sound for no matching room found
-    playSfx("wrong")
+
+  // Validate rounds
+  if (![3, 5, 10, 15].includes(rounds)) {
+    playSfx("wrong");
     lobbyError.textContent = "Rounds must be 3, 5, 10, or 15.";
     return null;
   }
 
+  // Generate default room name/id
   const roomName = rawName || generateRoomName(category);
   const roomId   = generateRoomId(category);
 
@@ -732,25 +625,21 @@ function buildRoomFromLobby() {
     password: isPrivate ? pw : null,
     maxPlayers,
     category,
-    roundsPlanned,
+    roundsPlanned: rounds,
     hostId: null,
-    players: []
+    players: [],
   };
 }
 
-// Start Game (Create or Join Public)
+// Start game from the lobby (create / join public / join private)
 function startGame() {
-
-  // Short click sound when starting
   playSfx("click");
-  // Decide name, auto if blank
-  let name = playerNameInput.value.trim();
-  if (!name) {
-    name = "Temp"; // will be replaced by getAutoPlayerName()
-  }
+
+  // Use typed name or temporary placeholder
+  let name = playerNameInput.value.trim() || "Temp";
 
   if (lobbyMode === "create") {
-    // === Create / Private or Public room (host sets full settings) ===
+    // Host creates a new room
     const roomFromUI = buildRoomFromLobby();
     if (!roomFromUI) return;
 
@@ -760,25 +649,21 @@ function startGame() {
     if (name === "Temp") {
       name = getAutoPlayerName(roomFromUI);
     }
-
     currentState.player.name = name;
     currentState.room = roomFromUI;
     ensureCurrentPlayerInRoom();
 
   } else if (lobbyMode === "joinPrivate") {
-    // === Join existing private room by name + password ===
-
+    // Player joins an existing private room
     const enteredRoomName = roomNameInput.value.trim();
     const enteredPassword = roomPasswordInput.value.trim();
 
     if (!enteredRoomName || !enteredPassword) {
-      // "wrong" sound for no matching room found
-      playSfx("wrong")
-      lobbyError.textContent = "Room name and password are required to join a private room.";
+      playSfx("wrong");
+      lobbyError.textContent = "Room name and password are required.";
       return;
     }
 
-    // Find a private room with matching name + password
     const matchingRoom = rooms.find(r =>
       r.isPrivate &&
       r.roomName === enteredRoomName &&
@@ -786,42 +671,36 @@ function startGame() {
     );
 
     if (!matchingRoom) {
-      // "wrong" sound for no matching room found
-      playSfx("wrong")
-      lobbyError.textContent = "No matching private room. Check name or password.";
+      playSfx("wrong");
+      lobbyError.textContent = "No matching private room. Check name/password.";
       return;
     }
 
-    // Make a local copy of that room
     currentState.room = structuredClone(matchingRoom);
 
-    // Assign auto-name if user left it blank
     if (name === "Temp") {
       name = getAutoPlayerName(currentState.room);
     }
     currentState.player.name = name;
 
-    // Add player to room and respect max players
     ensureCurrentPlayerInRoom();
     if (currentState.room.players.length > currentState.room.maxPlayers) {
-      // "wrong" sound for no matching room found
-      playSfx("wrong")
+      playSfx("wrong");
       lobbyError.textContent = "This room is already full.";
       return;
     }
 
-  } else {
-    // Join Public path 
+  } else if (lobbyMode === "joinPublic") {
+    // Join a public room from the table
     if (!selectedPublicRoomId) {
-      // "wrong" sound for no matching room found
-      playSfx("wrong")
+      playSfx("wrong");
       lobbyError.textContent = "Please select a public room first.";
       return;
     }
+
     const roomToJoin = findRoomById(selectedPublicRoomId);
     if (!roomToJoin) {
-      // "wrong" sound for no matching room found
-      playSfx("wrong")
+      playSfx("wrong");
       lobbyError.textContent = "The selected room no longer exists.";
       return;
     }
@@ -835,82 +714,159 @@ function startGame() {
 
     ensureCurrentPlayerInRoom();
     if (currentState.room.players.length > currentState.room.maxPlayers) {
-      // "wrong" sound for no matching room found
-      playSfx("wrong")
+      playSfx("wrong");
       lobbyError.textContent = "This room is already full.";
       return;
     }
   }
 
-  // From here on, valid room and player inside it, reset per-game progress for this client
-  currentState.progress.currentRound  = 1;
-  currentState.progress.scores        = [];
-  currentState.progress.cluesByRound  = {};
-  currentState.progress.currentClue   = { text: "RAIN", mode: "word" };
+  // Initialize progress for a fresh game
+  currentState.progress.currentRound      = 1;
+  currentState.progress.currentClueIndex  = 0;
+  currentState.progress.currentRoundClues = [];
+  currentState.progress.guessesByClue     = {};
+  currentState.progress.scores            = [];
 
-  // Save room into global rooms[] so other players can see it in the public/private lists
+  // Save/refresh this room into global list
   upsertCurrentRoomIntoRooms();
 
-  showScreen("round");
+  // Move to clue entry screen for the host / player
+  showScreen("clueEntry");
 }
 
+ 
+// Clue Entry
+ 
 
-// Round & Guessing
-function renderRoundUI() {
-  const r = currentState.room;
-
-  clueDisplay.textContent = "CLUE: " + currentState.progress.currentClue.text;
-
-  roomInfo.textContent =
-    `${r.roomName} (ID: ${r.roomId}) · ${r.category} · ` +
-    `${r.isPrivate ? "Private" : "Public"} · ` +
-    `${r.players.length}/${r.maxPlayers} players · ` +
-    `Round ${currentState.progress.currentRound}/${r.roundsPlanned}`;
-
-  feedback.textContent = "";
-  guessInput.value = "";
-  clueFeedback.textContent = "";
-
-  renderScoreboard();
+// Render clue entry labels and clear inputs
+function renderClueEntryUI() {
+  clueRoundLabel.textContent  = `Round ${currentState.progress.currentRound}`;
+  cluePlayerLabel.textContent = `Player: ${currentState.player.name || "Player"}`;
+  clueTextInput.value         = "";
+  clueSongInput.value         = "";
+  clueSingerInput.value       = "";
+  clueFeedback.textContent    = "";
 }
 
-// Player's guess (still single-player logic)
-function submitGuess() {
-  const guess = guessInput.value.toLowerCase().trim();
-  if (!guess) {
-    feedback.textContent = "Type a guess first 🙂";
-    // Soft wrong sound if they try to submit empty
-    playSfx("wrong");
+// Handle "Save my clue"
+function handleClueSubmit() {
+  const roundNumber = currentState.progress.currentRound;
+
+  const clue   = clueTextInput.value.trim();
+  const song   = clueSongInput.value.trim();
+  const singer = clueSingerInput.value.trim();
+
+  if (!clue || !song || !singer) {
+    clueFeedback.textContent = "Please fill clue, song, and singer.";
     return;
   }
 
-  // Correct answer
-  if (guess.includes("umbrella")) {
-    feedback.textContent = "✅ Correct! +50 points";
-    addPoints(50);
-    // Play correct sound effect
-    playSfx("correct");
+  const playerId = ensureCurrentPlayerInRoom();
 
-  // Close answer
-  } else if (guess.includes("rain")) {
-    feedback.textContent = "💡 Close! +20 points";
-    addPoints(20);
-    // Still a positive sound
-    playSfx("correct");
-
-  // Incorrect answer
-  } else {
-    feedback.textContent = "❌ Not quite.";
-    addPoints(0);
-    // Play a soft wrong sound (not super annoying)
-    playSfx("wrong");
+  // Save the clue into currentRoundClues[]
+  if (!currentState.progress.currentRoundClues) {
+    currentState.progress.currentRoundClues = [];
   }
-  renderScoreboard();
 
-  // Prototype flow: move to results quickly, or advance to next round
-  setTimeout(() => nextStepAfterGuess(), 700);
+  currentState.progress.currentRoundClues.push({
+    round: roundNumber,
+    playerId,
+    clueText: clue,
+    correctSong: song,
+    correctSinger: singer,
+  });
+
+  clueTextInput.value   = "";
+  clueSongInput.value   = "";
+  clueSingerInput.value = "";
+
+  clueFeedback.textContent = "✅ Your clue was saved for this round!";
+
+  // After brief delay, go to waiting
+  setTimeout(() => {
+    showScreen("waiting");
+  }, 800);
 }
 
+ 
+// Waiting Screen & Start Guessing
+ 
+
+// Debug: add fake Player 2 and their clue
+function debugAddFakePlayerAndClue() {
+  const room = currentState.room;
+
+  if (!room.players) {
+    room.players = [];
+  }
+
+  let p2 = room.players.find(p => p.name === "Player 2");
+  if (!p2) {
+    p2 = {
+      id: room.players.length,
+      name: "Player 2",
+      avatar: "microphone",
+    };
+    room.players.push(p2);
+  }
+
+  if (!currentState.progress.currentRoundClues) {
+    currentState.progress.currentRoundClues = [];
+  }
+
+  const roundNum = currentState.progress.currentRound;
+  const hasP2Clue = currentState.progress.currentRoundClues.some(
+    c => c.playerId === p2.id && c.round === roundNum
+  );
+
+  if (!hasP2Clue) {
+    currentState.progress.currentRoundClues.push({
+      round: roundNum,
+      playerId: p2.id,
+      clueText: "Sun",
+      correctSong: "Here Comes the Sun",
+      correctSinger: "The Beatles",
+    });
+  }
+
+  console.log("DEBUG: fake P2 + clue", room.players, currentState.progress.currentRoundClues);
+}
+
+// Render the waiting screen
+function renderWaitingScreen() {
+  waitingPlayersContainer.innerHTML = "";
+
+  const room        = currentState.room;
+  const localId     = currentState.player.id;
+  const localIsHost = (room.hostId === localId);
+
+  if (!room.players || room.players.length === 0) {
+    waitingPlayersContainer.innerHTML = "<p>No players in the room yet.</p>";
+  } else {
+    room.players.forEach(p => {
+      const div = document.createElement("div");
+      const avatarEmoji = emojiForAvatar(p.avatar);
+      div.textContent = `${avatarEmoji} ${p.name} — clue submitted`;
+      waitingPlayersContainer.appendChild(div);
+    });
+  }
+
+  if (localIsHost) {
+    waitingHint.textContent =
+      "You are the host. When everyone has submitted, click 'Start Guessing' to begin.";
+    waitingStartBtn.style.display = "inline-block";
+    waitingStartBtn.disabled      = false;
+  } else {
+    waitingHint.textContent = "Waiting for the host to start the guessing round...";
+    waitingStartBtn.style.display = "none";
+  }
+}
+
+ 
+// Guessing & scoring
+ 
+
+// Add points to a specific player by name
 function addPointsToPlayer(playerName, pts) {
   const s = currentState.progress.scores;
   let row = s.find(x => x.player === playerName);
@@ -921,95 +877,207 @@ function addPointsToPlayer(playerName, pts) {
   row.points += pts;
 }
 
-// Convenience: add points to the current player
-function addPoints(pts) {
-  addPointsToPlayer(currentState.player.name || "Player", pts);
-}
-
+// Render scoreboard based on scores[]
 function renderScoreboard() {
   const s = currentState.progress.scores.slice().sort((a, b) => b.points - a.points);
 
-  // Helper to locate a player's avatar from room.players
   function avatarForPlayerName(name) {
     const p = currentState.room.players.find(p => p.name === name);
     return p ? emojiForAvatar(p.avatar) : "🎵";
   }
 
-  scoreboard.innerHTML = s.map(x => {
-    const avatarEmoji = avatarForPlayerName(x.player);
-    return `<p>${avatarEmoji} ${x.player}: ${x.points} pts</p>`;
-  }).join("");
+  scoreboard.innerHTML = s.length
+    ? s.map(x => {
+        const avatarEmoji = avatarForPlayerName(x.player);
+        return `<p>${avatarEmoji} ${x.player}: ${x.points} pts</p>`;
+      }).join("")
+    : "<p>No scores yet.</p>";
 }
 
-// Move to next round or results
-function nextStepAfterGuess() {
-  const r = currentState.room;
-  const cur = currentState.progress.currentRound;
+// Render guess UI for current clue
+function renderGuessUIForCurrentClue() {
+  const clues     = currentState.progress.currentRoundClues;
+  const clueIndex = currentState.progress.currentClueIndex;
+  const room      = currentState.room;
 
-  if (cur < r.roundsPlanned) {
-    currentState.progress.currentRound++;
+  if (!clues || clues.length === 0) {
+    clueDisplay.textContent = "CLUE: (no clues yet)";
+    roomInfo.textContent    = "";
+    return;
+  }
 
-    // Simple demo set of clues
-    const n = currentState.progress.currentRound;
-    if (n === 2) currentState.progress.currentClue = { text: "STOP", mode: "word" };
-    else if (n === 3) currentState.progress.currentClue = { text: "FIRE", mode: "word" };
-    else currentState.progress.currentClue = { text: "LOVE", mode: "word" };
+  const clueObj = clues[clueIndex];
 
-    renderRoundUI();
+  clueDisplay.textContent = `CLUE: ${clueObj.clueText}`;
+  roomInfo.textContent =
+    `${room.roomName} · Round ${currentState.progress.currentRound} · ` +
+    `Clue ${clueIndex + 1} of ${clues.length}`;
+
+  feedback.textContent      = "";
+  guessSongInput.value      = "";
+  guessSingerInput.value    = "";
+}
+
+// Handle guess submission for current clue
+function handleGuessSubmit() {
+  const clues = currentState.progress.currentRoundClues;
+  const clueIndex = currentState.progress.currentClueIndex;
+
+  // Validate presence of clues
+  if (!clues || clues.length === 0) {
+    feedback.textContent = "No clues available yet.";
+    return;
+  }
+
+  const clueObj = clues[clueIndex];
+
+  const songGuess   = guessSongInput.value.trim();
+  const singerGuess = guessSingerInput.value.trim();
+
+  // Validate inputs
+  if (!songGuess || !singerGuess) {
+    feedback.textContent = "Please enter both song and singer/band.";
+    return;
+  }
+
+  const playerId   = ensureCurrentPlayerInRoom();
+  const playerName = currentState.player.name || "Player";
+
+  // Record the guess
+  if (!currentState.progress.guessesByClue) {
+    currentState.progress.guessesByClue = {};
+  }
+  // Ensure array exists for this clue index
+  if (!currentState.progress.guessesByClue[clueIndex]) {
+    currentState.progress.guessesByClue[clueIndex] = [];
+  }
+
+  currentState.progress.guessesByClue[clueIndex].push({
+    playerId,
+    playerName,
+    songGuess,
+    singerGuess,
+    bonusAwarded: 0,
+  });
+
+  guessSongInput.value   = "";
+  guessSingerInput.value = "";
+
+  const correctSong   = clueObj.correctSong.toLowerCase();
+  const correctSinger = clueObj.correctSinger.toLowerCase();
+  const songMatch     = songGuess.toLowerCase()   === correctSong;
+  const singerMatch   = singerGuess.toLowerCase() === correctSinger;
+
+  if (songMatch && singerMatch) {
+    feedback.textContent = "✅ Perfect match! +50 points";
+    playSfx("correct");
+    addPointsToPlayer(playerName, 50);
+  } else if (songMatch || singerMatch) {
+    feedback.textContent = "💡 Partially correct! +20 points";
+    playSfx("correct");
+    addPointsToPlayer(playerName, 20);
   } else {
+    feedback.textContent = "❌ Not correct this time.";
+    playSfx("wrong");
+    addPointsToPlayer(playerName, 0);
+  }
+
+  renderScoreboard();
+
+  setTimeout(() => {
+    showScreen("review");
+  }, 1000);
+}
+
+ 
+// Review & next clue / results
+ 
+// Render review of guesses for current clue
+function renderReviewForCurrentClue() {
+  const clues     = currentState.progress.currentRoundClues;
+  const guessesBy = currentState.progress.guessesByClue;
+  const clueIndex = currentState.progress.currentClueIndex;
+  const playerId  = currentState.player.id;
+
+  if (!clues || clues.length === 0) {
+    reviewClueLabel.textContent = "No clues to review.";
+    reviewGuessesContainer.innerHTML = "";
+    reviewRoleHint.textContent = "";
+    return;
+  }
+
+  const clueObj = clues[clueIndex];
+  reviewClueLabel.textContent = `Clue: ${clueObj.clueText} (Correct: ${clueObj.correctSong} – ${clueObj.correctSinger})`;
+
+  const guesses = (guessesBy && guessesBy[clueIndex]) ? guessesBy[clueIndex] : [];
+  reviewGuessesContainer.innerHTML = "";
+
+  // Render each guess for the current clue
+  guesses.forEach(g => {
+    const row = document.createElement("div");
+    row.className = "review-guess-row";
+
+    const playerObj   = currentState.room.players.find(p => p.id === g.playerId);
+    const avatarEmoji = playerObj ? emojiForAvatar(playerObj.avatar) : "🎵";
+
+    const text = document.createElement("span");
+    text.textContent = `${avatarEmoji} ${g.playerName}: "${g.songGuess}" by "${g.singerGuess}"`;
+    row.appendChild(text);
+
+    // Show bonus button if current player wrote the clue
+    if (clueObj.playerId === playerId) {
+      const bonusBtn = document.createElement("button");
+      bonusBtn.textContent = "+20 bonus";
+      bonusBtn.addEventListener("click", () => {
+        addPointsToPlayer(g.playerName, 20);
+        g.bonusAwarded += 20;
+        bonusBtn.disabled = true;
+        bonusBtn.textContent = "Bonus given";
+        renderScoreboard();
+      });
+      row.appendChild(bonusBtn);
+    } else {
+      const voteHint = document.createElement("span");
+      voteHint.textContent = " (In full game: vote ✅ / ❌)";
+      row.appendChild(voteHint);
+    }
+
+    reviewGuessesContainer.appendChild(row);
+  });
+
+  // Show role-specific hint
+  if (clueObj.playerId === playerId) {
+    reviewRoleHint.textContent =
+      "You wrote this clue. You can award +20 bonus points for smart/funny answers.";
+  } else {
+    reviewRoleHint.textContent =
+      "In the full multiplayer version, you would vote ✅ or ❌ on these guesses.";
+  }
+}
+
+// Move to the next clue in this round or finish the game
+function goToNextClueInRound() {
+  const clues = currentState.progress.currentRoundClues;
+  let index   = currentState.progress.currentClueIndex;
+
+  if (!clues || clues.length === 0) {
+    showScreen("results");
+    return;
+  }
+
+  if (index + 1 < clues.length) {
+    currentState.progress.currentClueIndex++;
+    showScreen("round");
+  } else {
+    // End of clues for this prototype → go to results
     showScreen("results");
   }
 }
 
-
-// Clue Submission (Penalty Rule)
-function handleClueSubmit() {
-  // Get current round and room
-  const round = currentState.progress.currentRound;
-  const r = currentState.room;
-
-  // Ensure player is in room and get their id
-  const playerId = ensureCurrentPlayerInRoom();
-  const currentPlayerName = currentState.player.name;
-
-  // Get clue inputs
-  const clue   = clueTextInput.value.trim();
-  const song   = clueSongInput.value.trim();
-  const singer = clueSingerInput.value.trim();
-
-  // Save the clue for this round
-  if (!currentState.progress.cluesByRound[round]) {
-    currentState.progress.cluesByRound[round] = [];
-  }
-
-  // Append this player's clue
-  currentState.progress.cluesByRound[round].push({
-    playerId,
-    clue,
-    song,
-    singer
-  });
-
-  const anyEmpty = (!clue || !song || !singer);
-
-  if (anyEmpty) {
-    // Penalty: everyone else in the room gets +20 points
-    (r.players || []).forEach(p => {
-      if (p.id !== playerId) {
-        addPointsToPlayer(p.name, 20);
-      }
-    });
-    clueFeedback.textContent =
-      "You left something empty. Everyone else in the room gets +20 points.";
-  } else {
-    clueFeedback.textContent = "✅ Clue saved for this round.";
-  }
-
-  renderScoreboard();
-}
-
-
-// Results & Play Again
+ 
+// Results & reset
+ 
+// Render results screen
 function renderResults() {
   const r = currentState.room;
   resultsRoomInfo.textContent =
@@ -1017,12 +1085,12 @@ function renderResults() {
 
   const s = currentState.progress.scores.slice().sort((a, b) => b.points - a.points);
 
-  // Helper to locate a player's avatar from room.players
+  // Helper to get avatar emoji for player name
   function avatarForPlayerName(name) {
     const p = currentState.room.players.find(p => p.name === name);
     return p ? emojiForAvatar(p.avatar) : "🎵";
   }
-  // Render the results board
+
   resultsBoard.innerHTML = s.length
     ? s.map((x, i) => {
         const avatarEmoji = avatarForPlayerName(x.player);
@@ -1031,10 +1099,8 @@ function renderResults() {
     : "<p>No scores yet.</p>";
 }
 
-
-// Reset everything back to a "no room" state (used on Quit to Lobby)
+// Reset state to "no room" and splash
 function resetGameState() {
-  // Stop the victory music and hide any video before restarting
   stopVictoryMusic();
   hideConfettiVideo();
 
@@ -1048,41 +1114,40 @@ function resetGameState() {
     category: "Pop",
     roundsPlanned: 3,
     hostId: null,
-    players: []
+    players: [],
   };
   currentState.progress = {
     currentRound: 1,
-    currentClue: { text: "RAIN", mode: "word" },
-    cluesByRound: {},
-    scores: []
+    currentClueIndex: 0,
+    currentRoundClues: [],
+    guessesByClue: {},
+    scores: [],
   };
   currentState.player.id = null;
 }
 
-// "Play again" for all current players, only resets round progress, not room settings or players
+// Play again in same room (keep players & room settings)
 function restartGameInSameRoom() {
-  // Stop the victory music and hide any video before restarting
   stopVictoryMusic();
   hideConfettiVideo();
 
-  // Reset gameplay-only progress
-  currentState.progress.currentRound  = 1;
-  currentState.progress.scores        = [];
-  currentState.progress.cluesByRound  = {};
-  currentState.progress.currentClue   = { text: "RAIN", mode: "word" };
+  currentState.progress.currentRound      = 1;
+  currentState.progress.currentClueIndex  = 0;
+  currentState.progress.currentRoundClues = [];
+  currentState.progress.guessesByClue     = {};
+  currentState.progress.scores            = [];
 
-  // Ensure room stays in global rooms[] for future joins
   upsertCurrentRoomIntoRooms();
 
-  showScreen("round");
+  showScreen("clueEntry");
 }
 
+ 
+// Save / Load hooks (for saveLoad.js)
+ 
 
-// Save/Load Integration Hooks
-
-// Build the current state for saving
+// Build state object for saving (saveLoad.js will call this)
 function buildCurrentStateFromUI() {
-  // If we are in the lobby, update state from the form first
   if (currentState.session.phase === "lobby" && lobbyMode === "create") {
     const room = buildRoomFromLobby();
     if (room) currentState.room = room;
@@ -1091,22 +1156,134 @@ function buildCurrentStateFromUI() {
   return currentState;
 }
 
-// Restore state and re-render the correct screen.
+// Restore state object and re-render
 function hydrateUIFromState(state) {
   currentState = state;
 
-  if (state.session.phase === "lobby") showScreen("lobby");
-  else if (state.session.phase === "round") showScreen("round");
-  else if (state.session.phase === "pause") showScreen("pause");
+  if (state.session.phase === "lobby")    showScreen("lobby");
+  else if (state.session.phase === "round")   showScreen("round");
+  else if (state.session.phase === "pause")   showScreen("pause");
   else if (state.session.phase === "results") showScreen("results");
-  else if (state.session.phase === "guide") showScreen("guide");
+  else if (state.session.phase === "guide")   showScreen("guide");
+  else if (state.session.phase === "clueEntry") showScreen("clueEntry");
+  else if (state.session.phase === "waiting") showScreen("waiting");
   else showScreen("splash");
 
-  feedback.textContent = "🔁 Loaded previous session!";
+  toast("🔁 Loaded previous session!");
 }
 
+ 
+// Event listeners
+ 
 
-// Boot
+// Splash button: join public
+splashPublicBtn.addEventListener("click", () => {
+  playSfx("click");
+  startBackgroundMusic();
+  lobbyMode = "joinPublic";
+  showScreen("lobby");
+});
 
-// Start on the splash screen with the lobby question
+// Splash button: join private
+splashPrivateBtn.addEventListener("click", () => {
+  playSfx("click");
+  startBackgroundMusic();
+  lobbyMode = "joinPrivate";
+  showScreen("lobby");
+});
+
+// Splash button: create room
+splashCreateRoomBtn.addEventListener("click", () => {
+  playSfx("click");
+  startBackgroundMusic();
+  lobbyMode = "create";
+  roomPrivacySelect.value = "public";
+  passwordRow.style.display = "none";
+  showScreen("lobby");
+});
+
+// Privacy dropdown: show/hide password row
+roomPrivacySelect.addEventListener("change", () => {
+  const isPrivate = roomPrivacySelect.value === "private";
+  passwordRow.style.display = isPrivate ? "block" : "none";
+  if (!isPrivate) roomPasswordInput.value = "";
+});
+
+// Lobby buttons
+startGameBtn.addEventListener("click", startGame);
+openGuideBtn.addEventListener("click", () => {
+  playSfx("click");
+  showScreen("guide");
+});
+
+// From guide back to splash
+gotoLobbyBtn.addEventListener("click", () => {
+  playSfx("click");
+  resetGameState();
+  showScreen("splash");
+});
+
+// Pause, resume, quit
+pauseBtn.addEventListener("click", () => showScreen("pause"));
+resumeBtn.addEventListener("click", () => showScreen("round"));
+quitToLobbyBtn.addEventListener("click", () => {
+  playSfx("click");
+  resetGameState();
+  showScreen("splash");
+});
+
+// Round screen "Lobby" button (same behavior)
+roundLobbyBtn.addEventListener("click", () => {
+  playSfx("click");
+  resetGameState();
+  showScreen("splash");
+});
+
+// Results screen buttons
+resultsLobbyBtn.addEventListener("click", () => {
+  playSfx("click");
+  resetGameState();
+  showScreen("splash");
+});
+playAgainBtn.addEventListener("click", restartGameInSameRoom);
+
+// Clue entry: save + lobby
+submitClueBtn.addEventListener("click", handleClueSubmit);
+clueLobbyBtn.addEventListener("click", () => {
+  resetGameState();
+  showScreen("splash");
+});
+
+// Guess screen: submit guess
+submitGuessBtn.addEventListener("click", handleGuessSubmit);
+
+// Review screen: next clue + lobby
+reviewNextClueBtn.addEventListener("click", goToNextClueInRound);
+reviewLobbyBtn.addEventListener("click", () => {
+  resetGameState();
+  showScreen("splash");
+});
+
+// Waiting screen: host starts guessing
+waitingStartBtn.addEventListener("click", () => {
+  console.log("✅ waitingStartBtn clicked");
+  currentState.progress.currentClueIndex = 0;
+  showScreen("round");
+});
+
+// Waiting screen: debug add Player 2 + clue
+debugAddP2Btn.addEventListener("click", () => {
+  debugAddFakePlayerAndClue();
+  renderWaitingScreen();
+});
+
+// Keyboard shortcut: ENTER to resume from pause
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && currentState.session.phase === "pause") {
+    showScreen("round");
+  }
+});
+ 
+// Boot - start at splash
+ 
 showScreen("splash");
