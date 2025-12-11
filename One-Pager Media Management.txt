@@ -1,0 +1,61 @@
+One-Pager: Media Management
+Ana Rocha
+
+Identify common uses of media items for games similar to yours
+
+Games like StopotS and Drawful rely on media items to create fast, expressive, and social feedback loops.
+ Common uses include:
+Visual prompts
+    StopotS uses text prompts; Drawful uses illustrated drawing prompts. These guide what players must produce or guess.
+Expressive feedback
+    Both games use animations, icons, and bold colors to reward players, highlight correct answers, or emphasize humor.
+Audio cues
+    Drawful and similar party games use sound effects for timers, correct answers, and transitions to maintain energy and pace.
+User-generated content
+ Drawful heavily relies on player drawings as media inputs, while StopotS uses typed responses as “media-like”
+
+Identify at least two strategies to integrate such media into a game and any pros/cons
+
+Strategy A: Visual/Lyric-Based Prompts (Static media assets)
+Instead of audio, the game uses:
+    Words
+    Lyric snippets
+    Artist images
+    Genre icons
+    Neon UI animations
+Pros
+    Lightweight and quick to load
+    Avoids copyright concerns
+    Matches StopotS’s design style: clean, text-forward prompts
+    Easier to scale to many genres and rounds
+Cons
+    Less immersive than real music audio
+    Requires strong UI feedback so the game still feels musical
+    Relies more on players’ own memory rather than recognition
+
+Strategy C: Player-Generated Media (typed words, “close guesses,” emoji reactions)
+Similar to Drawful or StopotS, your game can let players create meaning through:
+    Clue words
+    Partial lyrics
+    Bonus-point awards
+    Reactions/emojis
+Pros
+    Extremely lightweight and scalable
+    eeps the social energy high with personalized clues
+    Bypasses all licensing issues
+    Allows creativity and humor, making every round unique
+Cons
+    Quality varies by players
+    Less structured than audio-driven guessing
+    Requires a strong scoring system to keep fairness
+
+
+Summarize what approach you'd use to integrate media into your game and why
+
+For my game, I will primarily use Strategy A (Visual/Lyric prompts) with optional elements of Strategy B (player-generated clues).
+Why this approach works best:
+    It avoids copyright complications from full audio clips, which is important for a student project
+    It fits naturally with games like StopotS, which rely on text-based prompts and creativity rather than complex media pipelines
+    It keeps the game fast to load and easy to play on any device
+    Visual feedback (neon UI, animations, small sound effects) can still make the game feel energetic, similar to many party games, without needing large media files
+    Player-generated clues match the nostalgic, social design goal of the game and make each round feel collaborative and humorous, like Drawful’s sketches
